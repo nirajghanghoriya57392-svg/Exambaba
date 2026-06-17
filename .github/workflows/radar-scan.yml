@@ -1,0 +1,36 @@
+name: Exambaba Intelligence Radar Scan
+
+on:
+  schedule:
+    - cron: '0 */6 * * *' # Runs every 6 hours
+  workflow_dispatch: # Allows manual trigger from GitHub UI
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+
+      - name: Install Dependencies
+        run: npm install
+
+      - name: Run Intelligence Radar
+        run: npx tsx scripts/live-radar.ts
+        env:
+          NODE_ENV: production
+
+      - name: Commit and Push Changes
+        run: |
+          git config --global user.name "Exambaba Bot"
+          git config --global user.email "bot@exambaba.com"
+          git add public/vault/scraped_notices.json
+          git diff --quiet && git diff --staged --quiet || (git commit -m "Radar: Intelligence Update [$(date +'%Y-%m-%d %H:%M')]" && git push)
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

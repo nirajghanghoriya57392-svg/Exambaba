@@ -1,0 +1,65 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Basic helpers
+    function isSignedIn() { return request.auth != null; }
+    function isOwner(userId) { return isSignedIn() && request.auth.uid == userId; }
+    
+    // Admin list for hardcoded security
+    function isMasterAdmin() {
+      return isSignedIn() && (
+        request.auth.token.email == 'nirajghanghoriya57392@gmail.com' ||
+        request.auth.token.email == 'slaycalculator@gmail.com'
+      );
+    }
+
+    function isAdmin() { 
+      return isMasterAdmin() || (
+        isSignedIn() && 
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)) && 
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin'
+      );
+    }
+    
+    // Global Read Access for Missions
+    match /jobs/{jobId} {
+      allow read: if true;
+      allow write: if isAdmin();
+      // Basic validation
+      allow create, update: if isAdmin() && 
+        request.resource.data.title is string && 
+        request.resource.data.title.size() > 0;
+    }
+
+    match /global_intelligence/{docId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+    
+    // Profile Management
+    match /users/{userId} {
+      allow read: if isOwner(userId) || isAdmin();
+      allow create: if isOwner(userId) && (
+        request.resource.data.role == 'user' || isMasterAdmin()
+      );
+      allow update: if isOwner(userId) && (
+        !request.resource.data.diff(resource.data).affectedKeys().hasAny(['role']) || isAdmin()
+      );
+    }
+    
+    match /applications/{applicationId} {
+      allow read: if isOwner(resource.data.userId) || isAdmin();
+      allow create: if isSignedIn() && request.resource.data.userId == request.auth.uid;
+      allow update, delete: if (resource != null && isOwner(resource.data.userId)) || isAdmin();
+    }
+    
+    match /profiles/{userId} {
+      allow read: if isOwner(userId) || isAdmin();
+      allow write: if isOwner(userId) || isAdmin();
+    }
+
+    match /indexing_queue/{taskId} {
+      allow read, write: if isAdmin();
+    }
+  }
+}
